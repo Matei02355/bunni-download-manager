@@ -1989,15 +1989,29 @@ async function openResponse(
   headers: Record<string, string>,
   signal?: AbortSignal,
   redirectCount = 0,
+  freshTls = false,
 ): Promise<OpenedResponse> {
   throwIfAborted(signal);
   const url = validateHttpUrl(inputUrl);
   const transport = url.protocol === "https:" ? https : http;
 
   return new Promise<OpenedResponse>((resolve, reject) => {
+    let handshaking = false;
     const request = transport.request(
       url,
-      { method, headers, signal },
+      {
+        method,
+        headers,
+        signal,
+        ...(freshTls ? {
+          agent: new https.Agent({
+            ...https.globalAgent.options,
+            keepAlive: false,
+            maxCachedSessions: 0,
+          }),
+          ALPNProtocols: ["http/1.1"],
+        } : {}),
+      },
       (response) => {
         const status = response.statusCode ?? 0;
         const location = response.headers.location;
@@ -2035,7 +2049,26 @@ async function openResponse(
       Object.assign(timeout, { code: "ETIMEDOUT" });
       request.destroy(timeout);
     });
-    request.once("error", reject);
+    // HEAD already falls through to GET. Only retry a new HTTPS connection
+    // that reset before secureConnect, never a response or certificate failure.
+    if (url.protocol === "https:" && method === "GET" && !freshTls) {
+      request.once("socket", (socket) => {
+        if (request.reusedSocket || !socket.connecting) return;
+        handshaking = true;
+        socket.once("secureConnect", () => { handshaking = false; });
+      });
+    }
+    request.once("error", (error) => {
+      if (!handshaking || errorCode(error) !== "ECONNRESET" || signal?.aborted) {
+        reject(error);
+        return;
+      }
+      // A one-use agent avoids reusing cached TLS sessions. Keep the same
+      // validation, cancellation deadline, headers and redirect budget.
+      resolve(abortableDelay(200, signal).then(() =>
+        openResponse(inputUrl, method, headers, signal, redirectCount, true),
+      ));
+    });
     request.end();
   });
 }
