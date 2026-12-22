@@ -1980,7 +1980,7 @@ function mergeProbe(head: ProbeResult | undefined, next: ProbeResult): ProbeResu
 }
 
 function isRangeProbeRejectionStatus(status: number): boolean {
-  return [400, 405, 406, 412, 416, 501].includes(status);
+  return [400, 403, 405, 406, 412, 416, 501].includes(status);
 }
 
 async function openResponse(
