@@ -1,0 +1,38 @@
+name: Publish Bunni 0.2.3 for Windows
+on:
+  push:
+    branches: [publish/windows-v0.2.3]
+    paths: [.github/workflows/publish-windows-023.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify the original build and publish its installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          file=Bunni-Download-Manager-Setup-0.2.3.exe
+          gh api "repos/$GH_REPO/actions/artifacts/17570431829/zip" > build.zip
+          echo '815606c0a680035937cbc1aedd80c9ccd1c8247144ad0dd4e027459b5edb3c5d  build.zip' | sha256sum --check
+          unzip -p build.zip "$file" > "$file"
+          test "$(head -c 2 "$file")" = MZ
+          sha256sum "$file" > "$file.sha256"
+          cat > notes.md <<'NOTES'
+          ## Windows x64
+
+          Download and run **Bunni-Download-Manager-Setup-0.2.3.exe**. The installer is unsigned and may trigger Windows SmartScreen.
+
+          ### Download fixes
+          - If a server rejects the one-byte range check with HTTP 403, Bunni tries a standard GET once. If that request is also forbidden, Bunni reports the error.
+          - If the connection resets before the TLS handshake completes on a GET, Bunni tries once more with a fresh TLS session. Certificate checks stay enabled.
+
+          [Windows build](https://github.com/Matei02355/bunni-download-manager/actions/runs/51113971150) · [Changes](https://github.com/Matei02355/bunni-download-manager/pull/2)
+          NOTES
+          gh release create v0.2.3 "$file" "$file.sha256" --target b1958fde94b9744580ea4150583a44b2d3fd546b --title "Bunni Download Manager v0.2.3" --notes-file notes.md --latest
