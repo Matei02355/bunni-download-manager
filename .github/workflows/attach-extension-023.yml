@@ -1,0 +1,23 @@
+name: Attach Bunni extension 1.2.3 to desktop 0.2.3
+on:
+  push:
+    branches: [publish/extension-for-023]
+    paths: [.github/workflows/attach-extension-023.yml]
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify and attach original extension packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release download extension-v1.2.3 -p Bunni-Extension-1.2.3.zip -p Bunni-Extension-1.2.3.crx
+          echo '141d90862833bc93797cd6186ace8c5365c2ba7f2039ff51f5d254c4e19a4241  Bunni-Extension-1.2.3.crx' | sha256sum -c -
+          echo '5fbfdac344c955957b89408de2341831521ccf534bda50ce79027825f3a23420  Bunni-Extension-1.2.3.zip' | sha256sum -c -
+          gh release upload v0.2.3 Bunni-Extension-1.2.3.zip Bunni-Extension-1.2.3.crx
